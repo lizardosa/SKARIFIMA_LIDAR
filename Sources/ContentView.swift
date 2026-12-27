@@ -127,6 +127,7 @@ private struct ScanDetailSheet: View {
     @ObservedObject var store: ScanStore
 
     @State private var isUploading = false
+    @State private var showQR = false
     @State private var feedbackMessage: String?
 
     var body: some View {
@@ -156,6 +157,16 @@ private struct ScanDetailSheet: View {
 
                     VStack(spacing: 10) {
                         Button {
+                            showQR = true
+                        } label: {
+                            Label("QR για Tablet (εκτός γραφείου)", systemImage: "qrcode")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
+                        .buttonStyle(.borderedProminent)
+
+                        Button {
                             Task {
                                 isUploading = true
                                 defer { isUploading = false }
@@ -169,7 +180,6 @@ private struct ScanDetailSheet: View {
                             HStack {
                                 if isUploading {
                                     ProgressView()
-                                        .tint(.white)
                                 } else {
                                     Image(systemName: "paperplane.fill")
                                 }
@@ -179,7 +189,7 @@ private struct ScanDetailSheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                         .disabled(isUploading)
 
                         ShareLink(item: record.fileURL) {
@@ -199,6 +209,9 @@ private struct ScanDetailSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Κλείσιμο") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showQR) {
+                QRCodeSheet(record: record)
             }
             .alert("Αποστολή", isPresented: Binding(
                 get: { feedbackMessage != nil },

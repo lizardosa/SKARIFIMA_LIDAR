@@ -161,11 +161,48 @@ enum RoomPlanConverter {
         // 3. Order vertices cyclically (CCW around centroid) for clean polygon & DXF.
         let centroidX = corners.reduce(0.0) { $0 + $1.x } / Double(corners.count)
         let centroidY = corners.reduce(0.0) { $0 + $1.y } / Double(corners.count)
-        let orderedCorners = corners.sorted { a, b in
+        var orderedCorners = corners.sorted { a, b in
             atan2(a.y - centroidY, a.x - centroidX) < atan2(b.y - centroidY, b.x - centroidX)
         }
 
-        let vertices = orderedCorners.enumerated().map { idx, pt in
+        // 3b. Auto-align: rotate room so the longest wall sits horizontally.
+        var rotAngle = 0.0
+        if orderedCorners.count >= 2 {
+            var bestLen = -1.0
+            let segCount = orderedCorners.count >= 3 ? orderedCorners.count : 1
+            for i in 0..<segCount {
+                let a = orderedCorners[i]
+                let b = orderedCorners[(i + 1) % orderedCorners.count]
+                let len = a.distance(to: b)
+                if len > bestLen {
+                    bestLen = len
+                    rotAngle = atan2(b.y - a.y, b.x - a.x)
+                }
+            }
+        }
+        let cosA = cos(-rotAngle)
+        let sinA = sin(-rotAngle)
+        func rotate(_ p: Point2D) -> Point2D {
+            Point2D(x: p.x * cosA - p.y * sinA, y: p.x * sinA + p.y * cosA)
+        }
+
+        var rotatedCorners = orderedCorners.map(rotate)
+        let rMinX = rotatedCorners.map(\.x).min() ?? 0.0
+        let rMinY = rotatedCorners.map(\.y).min() ?? 0.0
+        func align(_ p: Point2D) -> Point2D {
+            let r = rotate(p)
+            return Point2D(x: r.x - rMinX, y: r.y - rMinY)
+        }
+
+        rotatedCorners = rotatedCorners.map { Point2D(x: $0.x - rMinX, y: $0.y - rMinY) }
+        let alignedWalls = shiftedWalls.map {
+            RawWall(id: $0.id, start: align($0.start), end: align($0.end), thickness: $0.thickness)
+        }
+        let alignedOpenings = shiftedOpenings.map {
+            RawOpening(kind: $0.kind, center: align($0.center), halfWidth: $0.halfWidth, parentWallId: $0.parentWallId)
+        }
+
+        let vertices = rotatedCorners.enumerated().map { idx, pt in
             RoomVertex(id: "v\(idx)", x: round2(pt.x), y: round2(pt.y))
         }
 
@@ -185,7 +222,7 @@ enum RoomPlanConverter {
         for i in 0..<wallCount {
             let vFrom = vertices[i]
             let vTo = vertices[(i + 1) % vertices.count]
-            let wallThickness = nearestRawWallThickness(from: vFrom, to: vTo, rawWalls: shiftedWalls)
+            let wallThickness = nearestRawWallThickness(from: vFrom, to: vTo, rawWalls: alignedWalls)
             walls.append(
                 RoomWall(
                     id: "w\(i)",
@@ -200,7 +237,7 @@ enum RoomPlanConverter {
 
         // Map raw RoomPlan wall UUIDs to our ordered perimeter wall IDs for opening projection.
         var rawWallToWallId: [UUID: String] = [:]
-        for rw in shiftedWalls {
+        for rw in alignedWalls {
             let mid = Point2D(x: (rw.start.x + rw.end.x) / 2.0, y: (rw.start.y + rw.end.y) / 2.0)
             if let bestWallId = nearestWallId(for: mid, walls: walls, vertices: vertices) {
                 rawWallToWallId[rw.id] = bestWallId
@@ -212,7 +249,7 @@ enum RoomPlanConverter {
         let wMap = Dictionary(uniqueKeysWithValues: walls.map { ($0.id, $0) })
         var openings: [RoomOpening] = []
 
-        for (idx, op) in shiftedOpenings.enumerated() {
+        for (idx, op) in alignedOpenings.enumerated() {
             let targetWallId: String? = {
                 if let pid = op.parentWallId, let mapped = rawWallToWallId[pid] {
                     return mapped
