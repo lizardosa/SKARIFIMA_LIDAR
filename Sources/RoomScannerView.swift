@@ -105,8 +105,8 @@ private struct RoomCaptureContainerView: UIViewRepresentable {
     let onResult: (CapturedRoom) -> Void
     let onError: (Error) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onResult: onResult, onError: onError)
+    func makeCoordinator() -> RoomCaptureCoordinator {
+        RoomCaptureCoordinator(onResult: onResult, onError: onError)
     }
 
     func makeUIView(context: Context) -> RoomCaptureView {
@@ -126,49 +126,50 @@ private struct RoomCaptureContainerView: UIViewRepresentable {
         }
     }
 
-    static func dismantleUIView(_ uiView: RoomCaptureView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: RoomCaptureView, coordinator: RoomCaptureCoordinator) {
         if !coordinator.didTriggerStop {
             coordinator.didTriggerStop = true
             uiView.captureSession.stop()
         }
     }
+}
 
-    final class Coordinator: NSObject, RoomCaptureViewDelegate {
-        let onResult: (CapturedRoom) -> Void
-        let onError: (Error) -> Void
-        weak var captureView: RoomCaptureView?
-        var didTriggerStop = false
+@objc(RoomCaptureCoordinator)
+final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate {
+    let onResult: (CapturedRoom) -> Void
+    let onError: (Error) -> Void
+    weak var captureView: RoomCaptureView?
+    var didTriggerStop = false
 
-        init(onResult: @escaping (CapturedRoom) -> Void, onError: @escaping (Error) -> Void) {
-            self.onResult = onResult
-            self.onError = onError
-            super.init()
-        }
+    init(onResult: @escaping (CapturedRoom) -> Void, onError: @escaping (Error) -> Void) {
+        self.onResult = onResult
+        self.onError = onError
+        super.init()
+    }
 
-        // Required because RoomCaptureViewDelegate inherits from NSCoding.
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) is not supported")
-        }
+    // Required because RoomCaptureViewDelegate inherits from NSCoding.
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
-        func encode(with coder: NSCoder) {}
+    func encode(with coder: NSCoder) {}
 
-        func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: (any Error)?) -> Bool {
-            if let error {
-                DispatchQueue.main.async {
-                    self.onError(error)
-                }
-                return false
-            }
-            return true
-        }
-
-        func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
+    func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: (any Error)?) -> Bool {
+        if let error {
             DispatchQueue.main.async {
-                if let error {
-                    self.onError(error)
-                } else {
-                    self.onResult(processedResult)
-                }
+                self.onError(error)
+            }
+            return false
+        }
+        return true
+    }
+
+    func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
+        DispatchQueue.main.async {
+            if let error {
+                self.onError(error)
+            } else {
+                self.onResult(processedResult)
             }
         }
     }
