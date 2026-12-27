@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var store = ScanStore()
     @State private var showScanner = false
+    @State private var showTapScanner = false
     @State private var showSettings = false
     @State private var selectedScan: ScanRecord?
     @State private var statusMessage: String?
@@ -22,13 +23,27 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "play.fill")
-                            Text("Σκάναρε")
-                                .font(.title3.bold())
+                            Text("Σκάναρε (Αυτόματο RoomPlan)")
+                                .font(.headline)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                        .padding(.vertical, 14)
                     }
                     .buttonStyle(.borderedProminent)
+                    .padding(.horizontal)
+
+                    Button {
+                        showTapScanner = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "scope")
+                            Text("Σημείο-Σημείο (Tap-to-Corner)")
+                                .font(.headline)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                    }
+                    .buttonStyle(.bordered)
                     .padding(.horizontal)
 
                     Text("Οι διαστάσεις LiDAR αποθηκεύονται ως null (μη μετρημένες) για επιβεβαίωση με Leica DISTO στο SKARIFIMA_APP.")
@@ -95,6 +110,16 @@ struct ContentView: View {
             }
             .fullScreenCover(isPresented: $showScanner) {
                 RoomScannerSheet(defaultTitle: scanTitle.trimmingCharacters(in: .whitespaces).isEmpty ? "Σκαρίφημα LiDAR" : scanTitle) { project in
+                    do {
+                        let record = try store.save(project: project)
+                        selectedScan = record
+                    } catch {
+                        statusMessage = "Αποτυχία αποθήκευσης: \(error.localizedDescription)"
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showTapScanner) {
+                TapToCornerSheet(defaultTitle: scanTitle.trimmingCharacters(in: .whitespaces).isEmpty ? "Σκαρίφημα LiDAR" : scanTitle) { project in
                     do {
                         let record = try store.save(project: project)
                         selectedScan = record
