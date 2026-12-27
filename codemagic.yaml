@@ -1,0 +1,42 @@
+workflows:
+  build-unsigned-ipa:
+    name: Build Unsigned IPA (SKARIFIMA LiDAR)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          if ! command -v xcodegen &> /dev/null; then
+            brew install xcodegen
+          fi
+      - name: Generate Xcode project
+        script: |
+          xcodegen generate
+      - name: Show Xcode version
+        script: |
+          xcodebuild -version
+      - name: Build unsigned iOS app
+        script: |
+          xcodebuild \
+            -project SkarifimaLidar.xcodeproj \
+            -scheme SkarifimaLidar \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned IPA
+        script: |
+          mkdir -p build/package/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/SkarifimaLidar.app build/package/Payload/
+          cd build/package
+          zip -qr ../SkarifimaLidar.ipa Payload
+          cd ../..
+          ls -lh build/SkarifimaLidar.ipa
+    artifacts:
+      - build/SkarifimaLidar.ipa
